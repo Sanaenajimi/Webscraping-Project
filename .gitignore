@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.env
+.env.*
+Deputies_page/
+deputies.csv
+*.xlsx

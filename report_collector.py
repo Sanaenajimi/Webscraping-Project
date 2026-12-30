@@ -1,31 +1,27 @@
-s
-import re
-import pdb
-import requests
+"""Retrieve report-index pages for a previously collected small sample."""
+import argparse
+from pathlib import Path
+from scraper_common import report_link, fetch, throttle
 
-# Define the base directory containing the deputies' pages
-base_dir = 'Deputies_page'
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, default=Path("Deputies_page"))
+    parser.add_argument("--limit", type=int, default=10, choices=range(1, 21), metavar="1..20")
+    parser.add_argument("--delay", type=float, default=1.5)
+    parser.add_argument("--confirm-live", action="store_true")
+    args = parser.parse_args()
+    if not args.confirm_live or args.delay < 1:
+        parser.error("Review source terms/robots policy, pass --confirm-live and use delay >= 1 second.")
+    folders = [p for p in sorted(args.input.iterdir()) if p.is_dir() and p.name.isdigit() and (p/"page.html").is_file()]
+    for folder in folders[:args.limit]:
+        url = report_link((folder/"page.html").read_text(encoding="utf-8"), folder.name)
+        if not url:
+            continue
+        throttle(args.delay)
+        try:
+            (folder/"report.html").write_text(fetch(url, "html"), encoding="utf-8")
+        except (OSError, ValueError) as error:
+            print(f"Skipped reports for {folder.name}: {type(error).__name__}")
 
-# Step 1: Read the source code of each deputy's page
-for folder in os.listdir(base_dir):
-    if folder !='Home_page.html':  #comme home_page n'est pas un folder ça va renvoyer une erreur
-        folder_path = os.path.join(base_dir, folder)
-        deputy_file_path = os.path.join(folder_path, 'page.html')
-        with open(deputy_file_path, 'r', encoding='utf-8') as output:
-            deputy_content = output.read()
-
-        # Step 2: Check if the report exists in each page
-
-        if deputy_content.find('/main-activities/reports#detailedcardmep">')!=-1:
-            pattern_report = '/meps/fr/(.*?)/main-activities/reports#detailedcardmep">'       
-            Result = re.findall(pattern_report,deputy_content)
-            deputy_url_report = 'https://www.europarl.europa.eu/meps/fr/{}/main-activities/reports#detailedcardmep">'.format(Result[0])
-            
-            header_report = {'User_Agent' : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:137.0) Gecko/20100101 Firefox/137.0}'}  
-            req = requests.get(deputy_url_report, headers=header_report, timeout=10) #recupérer l'url
-            report_content = req.text #pour avoir le text html , si on a un pdf on fait req.content
-            path_file = os.path.join(folder_path, "report.html")
-            
-            with open(path_file, 'w', encoding='utf-8') as output:
-                    output.write(report_content)
-            
+if __name__ == "__main__":
+    main()
